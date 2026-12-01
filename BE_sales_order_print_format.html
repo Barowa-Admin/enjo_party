@@ -137,6 +137,43 @@
     {% if doc.custom_text %}
     <div style="margin-bottom: 10px; font-size: 12px; color: #333;">{{ doc.custom_text }}</div>
     {% endif %}
+    {# Steuerfreie innergemeinschaftliche Lieferung: anderes EU-Land, USt-IdNr., netto #}
+    {% set cust_tax_id = frappe.db.get_value("Customer", doc.customer, "tax_id") if doc.customer else none %}
+    {% set ship_country = none %}
+    {% if doc.shipping_address_name %}
+        {% set ship_country = frappe.db.get_value("Address", doc.shipping_address_name, "country") %}
+    {% elif doc.customer_address %}
+        {% set ship_country = frappe.db.get_value("Address", doc.customer_address, "country") %}
+    {% endif %}
+    {% set eu_countries = [
+        "Austria", "Österreich",
+        "Belgium", "Belgien",
+        "Bulgaria", "Bulgarien",
+        "Croatia", "Kroatien",
+        "Cyprus", "Zypern",
+        "Czech Republic", "Czechia", "Tschechien", "Tschechische Republik",
+        "Denmark", "Dänemark",
+        "Estonia", "Estland",
+        "Finland", "Finnland",
+        "France", "Frankreich",
+        "Greece", "Griechenland",
+        "Hungary", "Ungarn",
+        "Ireland", "Irland",
+        "Italy", "Italien",
+        "Latvia", "Lettland",
+        "Lithuania", "Litauen",
+        "Luxembourg", "Luxemburg",
+        "Malta",
+        "Netherlands", "Niederlande",
+        "Poland", "Polen",
+        "Portugal",
+        "Romania", "Rumänien",
+        "Slovakia", "Slowakei",
+        "Slovenia", "Slowenien",
+        "Spain", "Spanien",
+        "Sweden", "Schweden"
+    ] %}
+    {% set is_ig_lieferung = doc.get("custom_brutto_netto") and cust_tax_id and ship_country and ship_country not in ["Germany", "Deutschland"] and ship_country in eu_countries %}
     <!-- Items Tabelle - Mit Preisen (wie Rechnung) -->
     <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;" border="1">
         <thead>
@@ -145,9 +182,13 @@
                 <th style="padding: 8px; text-align: left; font-size: 12px; font-weight: bold; color: #333; border: 1px solid #ddd;">Artikelname</th>
                 <th style="padding: 8px; text-align: right; font-size: 12px; font-weight: bold; color: #333; border: 1px solid #ddd;">Menge</th>
                 <th style="padding: 8px; text-align: right; font-size: 12px; font-weight: bold; color: #333; border: 1px solid #ddd;">Einzelpreis (Netto)</th>
+                {% if not is_ig_lieferung %}
                 <th style="padding: 8px; text-align: right; font-size: 12px; font-weight: bold; color: #333; border: 1px solid #ddd;">Einzelpreis (Brutto)</th>
+                {% endif %}
                 <th style="padding: 8px; text-align: right; font-size: 12px; font-weight: bold; color: #333; border: 1px solid #ddd;">Betrag (Netto)</th>
+                {% if not is_ig_lieferung %}
                 <th style="padding: 8px; text-align: right; font-size: 12px; font-weight: bold; color: #333; border: 1px solid #ddd;">Betrag (Brutto)</th>
+                {% endif %}
             </tr>
         </thead>
         <tbody>
@@ -190,9 +231,13 @@
                 </td>
                 <td style="padding: 8px; text-align: right; font-size: 12px; color: #555; border: 1px solid #ddd;">{{ item.qty|int if item.qty|int == item.qty else item.qty }}</td>
                 <td style="padding: 8px; text-align: right; font-size: 12px; color: #555; border: 1px solid #ddd;">{{ item.get_formatted("net_rate", doc) }}</td>
+                {% if not is_ig_lieferung %}
                 <td style="padding: 8px; text-align: right; font-size: 12px; color: #555; border: 1px solid #ddd;">{{ item.get_formatted("rate", doc) }}</td>
-                <td style="padding: 8px; text-align: right; font-size: 12px; color: #555; border: 1px solid #ddd;{% if doc.get('custom_brutto_netto') %} font-weight: bold;{% endif %}">{{ item.get_formatted("net_amount", doc) }}</td>
+                {% endif %}
+                <td style="padding: 8px; text-align: right; font-size: 12px; color: #555; border: 1px solid #ddd;{% if doc.get('custom_brutto_netto') or is_ig_lieferung %} font-weight: bold;{% endif %}">{{ item.get_formatted("net_amount", doc) }}</td>
+                {% if not is_ig_lieferung %}
                 <td style="padding: 8px; text-align: right; font-size: 12px; color: #555; border: 1px solid #ddd;{% if not doc.get('custom_brutto_netto') %} font-weight: bold;{% endif %}">{{ item.get_formatted("amount", doc) }}</td>
+                {% endif %}
             </tr>
                 {% endif %}
             {% endfor %}
@@ -230,6 +275,12 @@
                         <td style="padding: 3px; text-align: right; font-size: 12px;">Nettosumme:</td>
                         <td style="padding: 3px; text-align: right; width: 120px; font-size: 12px;">{% if shipping_items %}{{ frappe.format((doc.net_total or 0) - shipping_net.value, {"fieldtype": "Currency", "options": doc.currency}) }}{% else %}{{ doc.get_formatted("net_total", doc) }}{% endif %}</td>
                     </tr>
+                    {% if is_ig_lieferung %}
+                    <tr>
+                        <td style="padding: 3px; text-align: right; font-size: 12px;">MwSt.:</td>
+                        <td style="padding: 3px; text-align: right; font-size: 12px;">{{ frappe.format(0, {"fieldtype": "Currency", "options": doc.currency}) }}</td>
+                    </tr>
+                    {% else %}
                     {% for tax in doc.taxes %}
                     <tr>
                         <td style="padding: 3px; text-align: right; font-size: 12px;">
@@ -248,22 +299,29 @@
                         <td style="padding: 3px; text-align: right; font-size: 12px;">{{ frappe.format(0, {"fieldtype": "Currency", "options": doc.currency}) }}</td>
                     </tr>
                     {% endif %}
+                    {% endif %}
                     {% if shipping_items %}
                     {% for item in shipping_items %}
                     <tr>
                         <td style="padding: 3px; text-align: right; font-size: 12px;">Versand:</td>
-                        <td style="padding: 3px; text-align: right; font-size: 12px;">{{ item.get_formatted("amount", doc) }}</td>
+                        <td style="padding: 3px; text-align: right; font-size: 12px;">{% if is_ig_lieferung %}{{ item.get_formatted("net_amount", doc) }}{% else %}{{ item.get_formatted("amount", doc) }}{% endif %}</td>
                     </tr>
                     {% endfor %}
                     {% endif %}
                     <tr style="border-top: 2px solid #000; font-weight: bold;">
                         <td style="padding: 6px; text-align: right; font-size: 12px;"><strong>Gesamtsumme:</strong></td>
-                        <td style="padding: 6px; text-align: right; font-size: 12px;"><strong>{% if doc.custom_brutto_netto %}{{ doc.get_formatted("net_total", doc) }}{% else %}{{ doc.get_formatted("grand_total", doc) }}{% endif %}</strong></td>
+                        <td style="padding: 6px; text-align: right; font-size: 12px;"><strong>{% if doc.custom_brutto_netto or is_ig_lieferung %}{{ doc.get_formatted("net_total", doc) }}{% else %}{{ doc.get_formatted("grand_total", doc) }}{% endif %}</strong></td>
                     </tr>
                 </table>
             </td>
         </tr>
     </table>
+
+    {% if is_ig_lieferung %}
+    <div style="margin: 8px 0; font-size: 11px; color: #333;">
+        Steuerfreie innergemeinschaftliche Lieferung gemäß § 4 Nr. 1 Buchst. b i. V. m. § 6a UStG.
+    </div>
+    {% endif %}
 
     {% set has_payment_terms = namespace(found=false) %}
     {% if doc.payment_schedule %}
