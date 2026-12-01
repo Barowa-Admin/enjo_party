@@ -277,9 +277,11 @@ scheduler_events = {
 # Overriding Methods
 # ------------------------------
 #
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "enjo_party.event.get_events"
-# }
+override_whitelisted_methods = {
+	"frappe.integrations.frappe_providers.frappecloud_billing.current_site_info": (
+		"enjo_party.enjo_party.utils.frappecloud_billing.current_site_info"
+	),
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
